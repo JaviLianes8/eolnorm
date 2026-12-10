@@ -112,7 +112,7 @@ def test_usage_errors_are_cut_short(option: str, capsys: pytest.CaptureFixture[s
         main([option, "z" * 100_000, "x"])
     assert raised.value.code == 2
     message = capsys.readouterr().err.splitlines()[-1]
-    assert message.startswith("eolnorm: error: ") and message.endswith("...")
+    assert message.startswith("eolnorm: error: ") and "zzzz" not in message
     assert len(message) <= len("eolnorm: error: ") + 303
 
 

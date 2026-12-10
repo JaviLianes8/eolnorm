@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
-import sys
 import venv
 from pathlib import Path
 
 import pytest
+from conftest import candidate_archives
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -67,9 +68,9 @@ def test_pypi_release_upgrades_in_place(tmp_path: Path) -> None:
         pytest.skip("set EOLNORM_E2E=1 and EOLNORM_PREVIOUS_WHEEL to the PyPI 0.2.0 wheel")
     old_wheel = Path(previous).resolve()
     assert old_wheel.name == "eolnorm-0.2.0-py3-none-any.whl" and old_wheel.is_file()
-    dist = tmp_path / "dist"
-    _run(sys.executable, "-m", "build", "--wheel", "--outdir", dist, ROOT, cwd=tmp_path)
-    (wheel,) = dist.glob("eolnorm-1.0.0-*.whl")
+    expected = "90febd496a17c34fc2eb04a3d840a1aee0bb6202ca324c1bae312465b64d4e32"
+    assert hashlib.sha256(old_wheel.read_bytes()).hexdigest() == expected
+    wheel, _ = candidate_archives(ROOT, tmp_path / "dist")
     env = tmp_path / "env"
     venv.create(env, with_pip=True)
     scripts = env / ("Scripts" if os.name == "nt" else "bin")

@@ -17,8 +17,8 @@ checker catches a misspelt option:
 
 ## Boundary sets
 
-Every function but `is_binary` takes `breaks=`, a `Breaks` value naming which characters
-end a line. CRLF is one ending in every set, never a CR plus an LF.
+Text, stream and file operations take `breaks=` to select the line endings. `is_binary`
+does not take it. CRLF is one ending in every set, never a CR plus an LF.
 
 | `breaks` | Kinds, in report order | Checked against |
 | --- | --- | --- |
@@ -48,11 +48,10 @@ and the result is a plain `str` or `bytes`.
 so every other byte is kept as it was. UTF-16 and UTF-32 data must be decoded first, or
 handled by the file functions, which read their byte order marks.
 
-`keep_lone_cr=True` matches git's `text` conversion: only a CR followed by LF is an ending,
-and a lone CR is left alone, in `normalize`, `Normalizer` and `normalize_file`. `counts`
-still counts a lone CR as `cr`. The rule is the one of `crlf_to_git` and
-`crlf_to_worktree` in git's `convert.c`, and the test suite compares it with the installed
-git on random samples.
+`keep_lone_cr=True` leaves a CR not followed by LF untouched in `normalize`, `Normalizer`
+and `normalize_file`. `counts` still counts a lone CR as `cr`. This matches the explicit
+`text eol=lf` and `text eol=crlf` byte conversions tested against git's implementation,
+without additional filters or encodings. It does not duplicate git's binary decisions.
 
 ```python
 from eolnorm import detect, normalize
@@ -111,16 +110,16 @@ keep_lone_cr, encoding, dry_run)` rewrites. Both read regular files only and ret
 
 How the codec is chosen:
 
-- A UTF-8, UTF-16 or UTF-32 byte order mark picks the codec, and the same mark is written
-  back. The rest of the file is always decoded with that codec, so bytes that are not valid
-  in it raise `UnicodeDecodeError` whatever the options. `encoding` reports the codec of the
+- A UTF-8, UTF-16 or UTF-32 byte order mark picks the codec and is kept for text. For
+  ASCII-compatible codecs the binary check comes first; if it rejects the input, no bytes
+  are decoded. Otherwise invalid text raises `UnicodeDecodeError`. `encoding` reports the codec of the
   mark: `"utf-8"` for a UTF-8 mark (also when `"utf-8-sig"` was named), `"utf-16-le"` or
   `"utf-16-be"` when `"utf-16"` was named, and so on; `bom` says whether a mark was there.
 - Without a mark and without `encoding=`, the ASCII set works on the undecoded bytes
   (`encoding` is `None`) and the Unicode sets decode UTF-8.
 - `encoding=` names any text codec. A UTF codec still recognises its own marks; plain
   `"utf-16"` or `"utf-32"` without a mark raises `ValueError`, since the byte order is
-  unknown. Other codecs decode every byte as text.
+  unknown. Other codecs ignore mark lookalikes and decode the bytes that pass the binary check.
 - The binary check runs on the raw bytes, mark included, for every ASCII-compatible codec;
   it is skipped for codecs that are not, such as UTF-16 and UTF-32, whose text is full of
   NUL bytes.
@@ -136,17 +135,16 @@ access lists of the original are not kept.
 
 ## Errors
 
-Arguments are checked before any file is read or any output produced. A `TypeError` or
-`ValueError` about an argument quotes at most 40 characters of the value or of a type name.
-An `OSError` follows the system's convention instead: the path is in its `filename`
-attribute and in its message, whole, as in the errors the system raises itself.
+Arguments are checked before files are read or conversion output is produced. Validation
+errors do not quote supplied option values or custom class names. Filesystem errors keep
+the system's diagnostics, including the path in `OSError.filename` and its message.
 
 | Raised | When |
 | --- | --- |
 | `TypeError` | input that is not `str` or `bytes` (`is_binary`: not `bytes`); `to`, `breaks` or `encoding` of the wrong type; `keep_lone_cr`, `dry_run` or `final` that is not a `bool`; a `path` that is not a `str` or `os.PathLike[str]`; a chunk whose type differs from the stream's |
 | `ValueError` | an unknown style, boundary set or text encoding; `bytes` with a Unicode set; `"utf-16"` or `"utf-32"` without a mark; a codec that would change more than line endings; a path with a NUL character |
 | `UnicodeDecodeError` | a file that is not valid in its codec; positions count from the start of the file |
-| `FileNotFoundError`, `PermissionError` and other `OSError` | as the system reports them; a read-only file is refused with `PermissionError` on every system |
+| `FileNotFoundError`, `PermissionError` and other `OSError` | as the system reports them; an unwritable original is refused when a rewrite is attempted |
 | `IsADirectoryError` | a directory, on every system |
 | `shutil.SpecialFileError` | a pipe, socket or device (it is an `OSError`) |
 
@@ -186,4 +184,5 @@ characters (C0, DEL, C1, and the line and paragraph separators U+2028 and U+2029
 as Python escapes such as `\x1b`, so a file name cannot move the cursor, retitle the
 terminal or start a line of its own; report lines on standard output keep the path whole
 otherwise. A reader that goes away early, as in `eolnorm *.txt | head`, is not an error: the
-remaining output is dropped and every path is still processed. `python -m eolnorm` runs the same tool.
+remaining output is dropped and every path is still processed. Usage errors do not
+repeat argument values. `python -m eolnorm` runs the same tool.

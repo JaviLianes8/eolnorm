@@ -1,0 +1,62 @@
+"""Validation errors do not reproduce the caller's values or custom type names."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import cast
+
+import pytest
+
+from eolnorm import Breaks, Normalizer, Style, counts, normalize, scan_file
+from eolnorm._cli import main
+
+_MARKER = "synthetic-private-marker"
+
+
+@pytest.mark.parametrize("size", [1, 2000])
+def test_style_boundary_and_codec_values_are_not_echoed(tmp_path: Path, size: int) -> None:
+    marker = _MARKER * size
+    with pytest.raises(ValueError, match=r"^unknown style: choose lf, crlf, cr$"):
+        normalize("x", cast(Style, marker))
+    with pytest.raises(
+        ValueError, match=r"^unknown boundary set: choose ascii, unicode, splitlines$"
+    ):
+        Normalizer(breaks=cast(Breaks, marker))
+    with pytest.raises(ValueError, match=r"^unknown text encoding$"):
+        scan_file(tmp_path / "not-read.txt", encoding=marker)
+
+
+def test_user_defined_type_names_are_not_echoed() -> None:
+    custom = type(_MARKER, (), {})()
+    with pytest.raises(TypeError, match=r"^expected str or bytes, got object$"):
+        counts(cast(str, custom))
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--to", _MARKER, "x"],
+        ["--breaks", _MARKER, "x"],
+        ["--encoding", _MARKER, "x"],
+        ["x", "--" + _MARKER],
+        ["--version=" + _MARKER],
+    ],
+)
+def test_cli_argument_errors_do_not_echo_the_value(
+    arguments: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        main(arguments)
+    assert caught.value.code == 2
+    streams = capsys.readouterr()
+    assert not streams.out
+    assert "eolnorm: error: " in streams.err
+    assert _MARKER not in streams.err
+
+
+def test_filesystem_errors_keep_the_standard_path(tmp_path: Path) -> None:
+    requested = tmp_path / "known-file.txt"
+    with pytest.raises(FileNotFoundError) as caught:
+        scan_file(requested)
+    assert caught.value.filename == str(requested)
+    assert requested.name in str(caught.value)

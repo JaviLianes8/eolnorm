@@ -12,7 +12,7 @@ import pytest
 from eolnorm import Normalizer, counts, detect, is_binary, normalize, normalize_file, scan_file
 
 HUGE = "x" * 1_000_000
-# Every message names at most 40 characters of a value or a type name, plus fixed words.
+# Validation messages contain only fixed words and known built-in type labels.
 BOUND = 120
 
 
@@ -24,7 +24,7 @@ def _raises(kind: type[BaseException], call: Callable[[], object]) -> str:
     return message
 
 
-def test_unknown_values_are_value_errors_quoting_forty_characters() -> None:
+def test_unknown_values_are_value_errors_without_echoing_arguments() -> None:
     for call in (
         lambda: normalize("a", HUGE),  # type: ignore[arg-type]
         lambda: counts("a", breaks=HUGE),  # type: ignore[arg-type]
@@ -32,13 +32,13 @@ def test_unknown_values_are_value_errors_quoting_forty_characters() -> None:
         lambda: Normalizer(breaks=HUGE),  # type: ignore[arg-type]
     ):
         message = _raises(ValueError, call)
-        assert message.endswith(repr("x" * 40) + "..."), message
+        assert message.startswith("unknown ") and "xxxx" not in message
 
 
-def test_short_unknown_values_are_quoted_whole() -> None:
-    assert _raises(ValueError, lambda: normalize("a", "LF")) == "unknown style: 'LF'"  # type: ignore[arg-type]
+def test_short_unknown_values_name_the_allowed_options() -> None:
+    assert _raises(ValueError, lambda: normalize("a", "LF")) == "unknown style: choose lf, crlf, cr"  # type: ignore[arg-type]
     message = _raises(ValueError, lambda: detect("a", breaks="all"))  # type: ignore[arg-type]
-    assert message == "unknown boundary set: 'all'"
+    assert message == "unknown boundary set: choose ascii, unicode, splitlines"
 
 
 def test_options_of_the_wrong_type_are_type_errors() -> None:
@@ -65,16 +65,17 @@ def test_file_options_are_checked_before_the_path_is_read(tmp_path: Path) -> Non
     )
     message = _raises(TypeError, lambda: scan_file(missing, encoding=b"utf-8"))  # type: ignore[arg-type]
     assert message == "encoding must be a str or None, got bytes"
-    assert _raises(ValueError, lambda: normalize_file(missing, encoding=HUGE)).endswith("...")
+    assert (
+        _raises(ValueError, lambda: normalize_file(missing, encoding=HUGE))
+        == "unknown text encoding"
+    )
 
 
 @pytest.mark.parametrize("name", ["hex", "base64", "rot13", "zlib", "bz2", "uu", "quopri"])
 def test_codecs_that_are_not_text_encodings_are_refused(tmp_path: Path, name: str) -> None:
     path = tmp_path / "a.txt"
     path.write_bytes(b"ab\r\n")
-    assert _raises(ValueError, lambda: scan_file(path, encoding=name)) == (
-        f"unknown text encoding: {name!r}"
-    )
+    assert _raises(ValueError, lambda: scan_file(path, encoding=name)) == ("unknown text encoding")
     assert _raises(ValueError, lambda: normalize_file(path, encoding=name)).startswith("unknown")
     assert path.read_bytes() == b"ab\r\n"
 
@@ -86,10 +87,10 @@ def test_unusable_codec_names_are_value_errors(tmp_path: Path, name: str) -> Non
     assert _raises(ValueError, lambda: scan_file(path, encoding=name)).startswith("unknown")
 
 
-def test_type_names_are_cut_and_never_run_code() -> None:
+def test_custom_type_names_are_not_used_and_never_run_code() -> None:
     long_type = type("T" * 500, (), {})
     message = _raises(TypeError, lambda: normalize(long_type()))
-    assert message == "expected str or bytes, got " + "T" * 40 + "..."
+    assert message == "expected str or bytes, got object"
 
     class Meta(type):
         @property
@@ -99,7 +100,7 @@ def test_type_names_are_cut_and_never_run_code() -> None:
     class Shy(metaclass=Meta):
         pass
 
-    assert _raises(TypeError, lambda: counts(Shy())) == "expected str or bytes, got Shy"  # type: ignore[arg-type]
+    assert _raises(TypeError, lambda: counts(Shy())) == "expected str or bytes, got object"  # type: ignore[arg-type]
 
 
 def test_a_path_with_a_nul_byte_is_a_value_error(tmp_path: Path) -> None:

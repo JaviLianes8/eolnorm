@@ -75,9 +75,9 @@ def test_an_error_line_cuts_a_huge_path(tmp_path: Path, capsys: pytest.CaptureFi
         assert len(line) <= len("eolnorm: ") + LIMIT + 3 + 2 + LIMIT + 3
 
 
-def test_a_usage_error_escapes_control_characters(capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_usage_error_omits_unknown_arguments(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as raised:
         main(["x", "--z" + HOSTILE])
     assert raised.value.code == 2
     message = capsys.readouterr().err.splitlines()[-1]
-    assert message == f"eolnorm: error: unrecognized arguments: --z{ESCAPED}"
+    assert message == "eolnorm: error: invalid arguments; use --help"

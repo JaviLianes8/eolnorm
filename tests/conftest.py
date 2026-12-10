@@ -6,6 +6,7 @@ import functools
 import hashlib
 import json
 import os
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -15,6 +16,26 @@ import pytest
 from eolnorm import Breaks, normalize
 
 UPSTREAM = Path(__file__).parent / "upstream"
+
+
+def candidate_archives(root: Path, dist: Path) -> tuple[Path, Path]:
+    """Use both explicitly supplied archives, or build both for a local developer run."""
+    wheel_value = os.environ.get("EOLNORM_WHEEL")
+    sdist_value = os.environ.get("EOLNORM_SDIST")
+    if wheel_value is not None or sdist_value is not None:
+        assert wheel_value and sdist_value, "set EOLNORM_WHEEL and EOLNORM_SDIST together"
+        wheel, sdist = Path(wheel_value).resolve(), Path(sdist_value).resolve()
+    else:
+        subprocess.run(
+            [sys.executable, "-m", "build", "--outdir", str(dist), str(root)],
+            check=True,
+            timeout=180,
+        )
+        (wheel,) = dist.glob("eolnorm-*.whl")
+        (sdist,) = dist.glob("eolnorm-*.tar.gz")
+    assert wheel.name == "eolnorm-1.0.0-py3-none-any.whl" and wheel.is_file()
+    assert sdist.name == "eolnorm-1.0.0.tar.gz" and sdist.is_file()
+    return wheel, sdist
 
 
 def read_upstream(name: str) -> str:

@@ -120,7 +120,21 @@ class Output:
 
 
 class Parser(argparse.ArgumentParser):
-    """An argument parser whose error messages are bounded and free of control characters."""
+    """An argument parser that never writes caller-supplied argument values in errors."""
 
     def error(self, message: str) -> NoReturn:
-        super().error(cut(printable(message)))
+        fixed = {
+            "unknown text encoding",
+            "--check needs --to",
+            "--keep-lone-cr needs --to",
+            "- filters standard input and needs --to, alone, without --check",
+            "the following arguments are required: PATH",
+            "argument --encoding: expected one argument",
+        }
+        if message in fixed:
+            super().error(message)
+        if message.startswith("argument --to:"):
+            super().error("argument --to: choose lf, crlf, cr")
+        if message.startswith("argument --breaks:"):
+            super().error("argument --breaks: choose ascii, unicode, splitlines")
+        super().error("invalid arguments; use --help")

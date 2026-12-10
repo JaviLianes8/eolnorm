@@ -13,6 +13,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from conftest import candidate_archives
 
 import eolnorm
 
@@ -55,16 +56,14 @@ print("e2e ok")
 
 def _run(*cmd: str | Path, cwd: Path | None = None, stdin: bytes | None = None) -> bytes:
     result = subprocess.run(
-        [str(c) for c in cmd], cwd=cwd, input=stdin, capture_output=True, check=False
+        [str(c) for c in cmd], cwd=cwd, input=stdin, capture_output=True, check=False, timeout=180
     )
     assert result.returncode == 0, result.stderr.decode(errors="replace")
     return result.stdout
 
 
 def test_installed_wheel_end_to_end(tmp_path: Path) -> None:
-    dist = tmp_path / "dist"
-    _run(sys.executable, "-m", "build", "--wheel", "--outdir", dist, ROOT)
-    (wheel,) = dist.glob("eolnorm-*.whl")
+    wheel, _ = candidate_archives(ROOT, tmp_path / "dist")
     names = zipfile.ZipFile(wheel).namelist()
     assert not [name for name in names if "vectors" in name or name.startswith("tests/")]
 
@@ -72,7 +71,7 @@ def test_installed_wheel_end_to_end(tmp_path: Path) -> None:
     venv.create(env_dir, with_pip=True)
     bindir = env_dir / ("Scripts" if sys.platform == "win32" else "bin")
     python = bindir / "python"
-    _run(python, "-m", "pip", "install", "-q", wheel)
+    _run(python, "-m", "pip", "install", "--no-index", "--no-deps", "-q", wheel)
 
     # Run from an empty folder so the source tree cannot shadow the install.
     work = tmp_path / "work"
@@ -94,9 +93,7 @@ def test_installed_wheel_end_to_end(tmp_path: Path) -> None:
 def test_sdist_and_wheel_carry_only_what_they_should(tmp_path: Path) -> None:
     import tarfile
 
-    _run(sys.executable, "-m", "build", "--outdir", tmp_path, ROOT)
-    (sdist,) = tmp_path.glob("eolnorm-*.tar.gz")
-    (wheel,) = tmp_path.glob("eolnorm-*.whl")
+    wheel, sdist = candidate_archives(ROOT, tmp_path / "dist")
     with tarfile.open(sdist) as archive:
         inside = {name.split("/", 1)[1] for name in archive.getnames() if "/" in name}
     for wanted in ("LICENSE", "README.md", "GUIDE.md", "CHANGELOG.md", "src/eolnorm/py.typed"):

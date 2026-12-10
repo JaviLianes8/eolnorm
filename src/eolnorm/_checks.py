@@ -5,34 +5,35 @@ from __future__ import annotations
 from collections.abc import Collection
 from typing import cast
 
-# A message quotes at most this many characters of a caller's value or of a type name, so a
-# huge argument is never echoed back whole.
-LIMIT = 40
-
-# Read through type's own descriptor: a metaclass cannot replace a class's name with a
-# property that runs code or raises.
-_NAME = type.__dict__["__name__"]
-
-
-def shown(text: str) -> str:
-    """The repr of ``text``, cut after LIMIT characters.
-
-    >>> shown("lf")
-    "'lf'"
-    >>> shown("x" * 100) == repr("x" * 40) + "..."
-    True
-    """
-    return repr(text) if len(text) <= LIMIT else repr(text[:LIMIT]) + "..."
+# Identity checks keep caller-defined metaclasses out of diagnostics.
+_DIAGNOSTIC_TYPES = (
+    type(None),
+    bool,
+    int,
+    float,
+    complex,
+    str,
+    bytes,
+    bytearray,
+    memoryview,
+    list,
+    tuple,
+    dict,
+    set,
+    frozenset,
+)
 
 
 def type_name(value: object) -> str:
-    """The name of ``value``'s class, cut after LIMIT characters.
+    """A familiar builtin type label, or a generic label for caller-defined types.
 
     >>> type_name(3.5), type_name(None)
     ('float', 'NoneType')
     """
-    name = str.__str__(_NAME.__get__(type(value)))
-    return name if len(name) <= LIMIT else name[:LIMIT] + "..."
+    for kind in _DIAGNOSTIC_TYPES:
+        if type(value) is kind:
+            return kind.__name__
+    return "object"
 
 
 def plain(value: object) -> str | bytes | None:
@@ -94,11 +95,12 @@ def option(what: str, value: object, choices: Collection[str]) -> str:
     'crlf'
     >>> option("style", "LF", ("lf", "crlf"))
     Traceback (most recent call last):
-    ValueError: unknown style: 'LF'
+    ValueError: unknown style: choose lf, crlf
     """
     exact = plain(value)
     if not isinstance(exact, str):
         raise TypeError(f"{what} must be a str, got {type_name(value)}")
     if exact not in choices:
-        raise ValueError(f"unknown {what}: {shown(exact)}")
+        allowed = ", ".join(choices)
+        raise ValueError(f"unknown {what}: choose {allowed}")
     return exact

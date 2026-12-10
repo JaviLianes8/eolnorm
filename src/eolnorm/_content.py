@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from ._binary import BOMS, looks_binary, sniff_bom
-from ._checks import plain, shown, type_name
+from ._checks import plain, type_name
 from ._eol import convert
 from ._kinds import Breaks, Style, sequence
 
@@ -44,7 +44,7 @@ def check_encoding(encoding: object) -> str | None:
         b"".decode(name)
     except (LookupError, ValueError):
         # ValueError: a name with a NUL or a lone surrogate cannot even be looked up.
-        raise ValueError(f"unknown text encoding: {shown(exact)}") from None
+        raise ValueError("unknown text encoding") from None
     return name
 
 
@@ -115,6 +115,6 @@ def fix(content: Content, to: Style, breaks: Breaks, keep_lone_cr: bool) -> byte
     except UnicodeEncodeError:
         same = False
     if not same:
-        raise ValueError(f"the {shown(codec)} codec does not give back these bytes unchanged")
+        raise ValueError("the codec does not give back these bytes unchanged")
     fixed = cast(str, convert(body, target, breaks, keep_lone_cr))
     return content.prefix + fixed.encode(codec)

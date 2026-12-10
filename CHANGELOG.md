@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-11-03
+## [1.0.0] - 2026-12-10
 
 The public API is now stable: `counts`, `detect`, `normalize`, `Normalizer`, `is_binary`,
 `scan_file`, `normalize_file`, `FileReport` and the `Style`, `Kind`, `Detected` and `Breaks`
@@ -21,7 +21,8 @@ do the `eolnorm` command's options, output lines and exit codes.
 ### Changed
 
 - A `to` or `breaks` value that is not a string raises `TypeError` (it was `ValueError`);
-  an unknown string still raises `ValueError`.
+  an unknown string still raises `ValueError`. Validation errors no longer quote
+  caller-supplied option values or custom class names; filesystem diagnostics are retained.
 - `dry_run` and `Normalizer.feed(final=...)` must be `bool`, like `keep_lone_cr`: any other
   value raises `TypeError` instead of being read as true or false.
 - `encoding=` accepts text encodings only: a codec such as `hex`, `base64`, `rot13` or `zlib`
@@ -34,12 +35,10 @@ do the `eolnorm` command's options, output lines and exit codes.
 - The binary check also runs after a UTF-8 byte order mark (on the whole file, mark
   included, as git counts it): such a file with NUL or control bytes is reported binary and
   left alone.
-- A byte order mark always means the file is decoded with the mark's codec: after a UTF-8
-  mark, bytes that are not valid UTF-8 raise `UnicodeDecodeError` with every option (0.2.0
-  passed them through undecoded under the default ASCII set while reporting
-  `encoding="utf-8"`). An explicit `encoding=` always decodes the file too. `FileReport.encoding`
-  is `None` exactly when the bytes were handled undecoded, and names the mark's codec when
-  there is one (`"utf-8"` also when `"utf-8-sig"` was named).
+- For non-binary files, a byte order mark or an explicit encoding now requires decoding;
+  invalid bytes raise `UnicodeDecodeError`. The default ASCII conversion without a mark
+  remains byte-based. `FileReport.encoding` is `None` for binary or undecoded input and
+  gives the mark's codec when used (`"utf-8"` also when `"utf-8-sig"` was named).
 - `UnicodeDecodeError` positions count from the start of the file, byte order mark included.
 - `scan_file` and `normalize_file` read regular files only: a directory raises
   `IsADirectoryError` on every system (it was `PermissionError` on Windows) and a pipe, socket
