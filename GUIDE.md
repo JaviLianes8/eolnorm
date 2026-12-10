@@ -103,8 +103,8 @@ keep_lone_cr, encoding, dry_run)` rewrites. Both read regular files only and ret
 | --- | --- |
 | `path` | the path as given, as a `str` |
 | `binary` | the file looked binary and was left alone (all counts are zero) |
-| `encoding` | the codec that decoded the file, as `codecs.lookup` spells it, or `None` when the bytes were handled undecoded |
-| `bom` | a byte order mark was found and kept |
+| `encoding` | the codec that decoded the file, as `codecs.lookup` spells it; `None` for binary or undecoded input |
+| `bom` | a byte order mark was used to decode text and is kept; always false for binary input |
 | `counts`, `detected` | the endings before any change, as `counts` and `detect` report them |
 | `changed` | the bytes changed, or would have with `dry_run=True`; always `False` from `scan_file` |
 
@@ -123,9 +123,9 @@ How the codec is chosen:
 - The binary check runs on the raw bytes, mark included, for every ASCII-compatible codec;
   it is skipped for codecs that are not, such as UTF-16 and UTF-32, whose text is full of
   NUL bytes.
-- A codec that does not give back the file's bytes from the decoded text (UTF-7, for
-  instance) is refused by `normalize_file` with `ValueError`, so nothing but line endings
-  ever changes.
+- `normalize_file` raises `ValueError` when re-encoding would change more than line endings,
+  for example with a UTF-7 spelling that does not round-trip. A codec is not rejected merely
+  for being UTF-7.
 
 The rewrite is atomic: the new bytes go to a temporary file in the same folder, are flushed
 to disk, get the permission bits of the original and replace it in one rename. A symlink is
@@ -168,9 +168,9 @@ except TypeError as error:
 `eolnorm PATH...` prints one line per path: `PATH: KIND (kind=count, ...)`, or
 `PATH: binary`. With `--to STYLE` it converts and prints `fixed PATH`, `skipped PATH:
 binary`, or nothing for a file that needed no change; with `--check` as well it writes
-nothing and prints `would fix PATH`. `--keep-lone-cr`, `--breaks` and `--encoding` are the
-keyword arguments of the same names. `-` as the only path, with `--to` and without
-`--check`, filters standard input to standard output under the same rules as a file.
+nothing and prints `would fix PATH`. Both `--check` and `--keep-lone-cr` require `--to`.
+`--breaks` and `--encoding` are the keyword arguments of the same names. `-` as the only
+path, with `--to` and without `--check`, filters standard input under the same rules as a file.
 
 | Exit | Meaning |
 | --- | --- |

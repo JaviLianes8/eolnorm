@@ -138,6 +138,7 @@ def test_keep_lone_cr_converts_only_real_endings() -> None:
     assert normalize("a\rb\r\nc\n", "crlf", keep_lone_cr=True) == "a\rb\r\nc\r\n"
     assert normalize("a\r\r\nb", "lf", keep_lone_cr=True) == "a\r\nb"
     assert normalize(b"a\rb\n", "cr", keep_lone_cr=True) == b"a\rb\r"
+    assert normalize(b"a\rb\r\nc\n", "lf", keep_lone_cr=True) == b"a\rb\nc\n"
 
 
 def test_keep_lone_cr_must_be_a_bool() -> None:

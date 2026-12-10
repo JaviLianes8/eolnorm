@@ -128,9 +128,9 @@ print(is_binary(b"\x89PNG\r\n\x1a\n\x00"))
 `normalize_file` and `scan_file` return a `FileReport` (`path`, `binary`, `encoding`, `bom`,
 `counts`, `detected`, `changed`; the counts describe the file before any change).
 
-- A UTF-8, UTF-16 or UTF-32 byte order mark selects the codec, and the same mark is written
-  back. Without a mark the bytes are handled undecoded (ASCII set) or as UTF-8 (Unicode
-  sets). `encoding=` names a codec instead, for example `"utf-16-le"` for a file without a
+- For text, a UTF-8, UTF-16 or UTF-32 byte order mark selects the codec and is kept.
+  Without a mark the ASCII set handles bytes as-is; the Unicode sets decode UTF-8.
+  `encoding=` names a codec instead, for example `"utf-16-le"` for a file without a
   mark. A named UTF codec still honours its own marks; generic `"utf-16"` and `"utf-32"`
   without a mark are refused. Other codecs ignore mark lookalikes and decode the bytes
   if they pass the binary check.
@@ -159,9 +159,9 @@ fixed notes.txt
 $ eolnorm --to crlf - < in.txt > out.txt
 ```
 
-Options: `--to {lf,crlf,cr}`, `--check` (with `--to`: write nothing, exit 1 if a file would
-change, handy in a pre-commit hook), `--keep-lone-cr`, `--breaks {ascii,unicode,splitlines}`
-and `--encoding`. `-` filters standard input with the same rules as files. Exit 2 means
+Options: `--to {lf,crlf,cr}`, `--breaks {ascii,unicode,splitlines}` and `--encoding`.
+Both `--check` and `--keep-lone-cr` require `--to`. A check writes nothing and exits 1 if
+a file would change. `-` filters standard input with the same rules as files. Exit 2 means
 bad usage or an input or output failure; the other paths are still processed.
 `python -m eolnorm` works too.
 

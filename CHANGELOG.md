@@ -32,9 +32,8 @@ do the `eolnorm` command's options, output lines and exit codes.
   text (UTF-7, `unicode_escape`, duplicate mappings of CJK codecs such as cp932): it raises
   `ValueError` and writes nothing, also in a dry run, where 0.2.0 rewrote more than line
   endings. `scan_file` still reports such files.
-- The binary check also runs after a UTF-8 byte order mark (on the whole file, mark
-  included, as git counts it): such a file with NUL or control bytes is reported binary and
-  left alone.
+- The binary check also runs on a file starting with a UTF-8 byte order mark (the
+  mark is counted too). A file rejected by the binary heuristic is reported and left alone.
 - For non-binary files, a byte order mark or an explicit encoding now requires decoding;
   invalid bytes raise `UnicodeDecodeError`. The default ASCII conversion without a mark
   remains byte-based. `FileReport.encoding` is `None` for binary or undecoded input and
@@ -46,9 +45,6 @@ do the `eolnorm` command's options, output lines and exit codes.
   is made again on the opened file, which is opened without waiting for a pipe's writer, so
   a path swapped in between is refused too. A `path` that is neither a `str` nor an
   `os.PathLike[str]` raises `TypeError`.
-- A `TypeError` or `ValueError` about an argument quotes at most 40 characters of it and of
-  a type name. An `OSError` keeps the whole path in its `filename` and message, as the
-  system's own errors do.
 - A `str` or `bytes` subclass is read through the base type, so none of its methods runs,
   and the results are plain `str` or `bytes`; an object that only claims to be a string
   through `__class__` is refused.
@@ -60,12 +56,10 @@ do the `eolnorm` command's options, output lines and exit codes.
   reported every later line as a failure of the file and exited 120); any other failure to
   write standard output is reported and exits 2, a closed standard output included once
   there is something to write (0.2.0 dropped the report and exited 0). A closed standard
-  input gives exit 2 with a
-  message instead of a traceback. Error lines name the path once, cut after 300
-  characters, usage errors are cut at 300 characters, and `python -m eolnorm` only runs the
-  tool when executed. Every path the tool prints, and every usage error, has its control
-  characters written as Python escapes (`\x1b`, `\n`, `\u2028`), so a file name cannot send
-  escape sequences to the terminal or split a line.
+  input gives exit 2 with a message instead of a traceback. Usage errors omit argument
+  values. A filesystem error names its escaped path once, with the path and reason each
+  cut after 300 characters. Paths in reports are escaped, not cut. `python -m eolnorm`
+  only runs the tool when executed.
 
 ## [0.2.0] - 2026-10-13
 

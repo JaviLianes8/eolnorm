@@ -52,8 +52,10 @@ def test_a_binary_file_has_no_mark_no_codec_and_zero_counts(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize("options", [{}, {"breaks": "unicode"}, {"encoding": "utf-8"}])
-def test_a_utf8_mark_always_decodes_the_file(tmp_path: Path, options: dict[str, str]) -> None:
-    # The mark names the codec, so invalid UTF-8 after it fails whatever the options.
+def test_a_utf8_mark_decodes_data_that_passes_the_binary_check(
+    tmp_path: Path, options: dict[str, str]
+) -> None:
+    # These bytes pass the binary check but are not valid UTF-8 after the mark.
     path = _file(tmp_path, BOM8 + b"caf\xe9\r\n")
     for dry_run in (True, False):
         with pytest.raises(UnicodeDecodeError):
@@ -61,6 +63,14 @@ def test_a_utf8_mark_always_decodes_the_file(tmp_path: Path, options: dict[str, 
     with pytest.raises(UnicodeDecodeError):
         scan_file(path, **options)  # type: ignore[arg-type]
     assert path.read_bytes() == BOM8 + b"caf\xe9\r\n"
+
+
+def test_binary_input_with_invalid_utf8_after_a_mark_is_not_decoded(tmp_path: Path) -> None:
+    raw = BOM8 + b"\x00\xff\r\n"
+    path = _file(tmp_path, raw)
+    for result in (scan_file(path), normalize_file(path), normalize_file(path, dry_run=True)):
+        assert result.binary and not result.bom and result.encoding is None and not result.changed
+    assert path.read_bytes() == raw
 
 
 @pytest.mark.parametrize(

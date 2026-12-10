@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "eolnorm"
 version = "1.0.0"
-description = "Detect, normalize and count line endings in text, bytes, streams and files: git-exact, Unicode-aware, atomic rewrites, zero dependencies"
+description = "Detect, normalize and count line endings in text, bytes, streams and files: explicit Git newline rules, Unicode-aware, atomic rewrites, zero dependencies"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

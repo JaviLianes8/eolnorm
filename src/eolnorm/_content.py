@@ -79,8 +79,8 @@ def decode(raw: bytes, breaks: Breaks, wanted: str | None) -> Content:
     """Split ``raw`` into a kept prefix (a byte order mark) and a body to normalize.
 
     ``wanted`` is a name from `check_encoding`. The body stays undecoded bytes only when no
-    codec was named, the set is the ASCII one and no byte order mark is present: a mark
-    names its codec, so the body after it is always decoded (and must be valid).
+    codec was named, the set is the ASCII one and no byte order mark is present. If
+    the input is binary, nothing is decoded, even after a UTF-8 byte order mark.
     """
     found = _mark(raw, wanted)
     if found is not None:

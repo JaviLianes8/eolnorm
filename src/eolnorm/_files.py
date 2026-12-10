@@ -24,9 +24,8 @@ class FileReport:
     `counts` and `detect` do. ``encoding`` names the codec that decoded the file, as
     ``codecs.lookup`` spells it: the one a byte order mark picks (so ``utf-8-sig`` is
     reported as utf-8, and ``utf-16`` as the byte order of its mark), else the one the caller
-    chose, else utf-8 for the Unicode sets. A mark always means the file is decoded. It is
-    None when the bytes were handled undecoded (the ASCII set, no mark and no ``encoding``),
-    which is exact for any ASCII-compatible encoding.
+    chose, else utf-8 for the Unicode sets. A mark picks the decoder for non-binary data.
+    For undecoded ASCII-set input, with no mark and no ``encoding``, the value is None.
     A ``binary`` file is left alone and not interpreted at all: its ``encoding`` is None,
     ``bom`` is False and every count is zero.
 
