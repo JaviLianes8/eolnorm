@@ -1,8 +1,15 @@
 # eolnorm
 
-Detect, normalize and count line endings in text, bytes, streams and files. It can match
-git's `text` conversion byte for byte, knows the Unicode line boundaries, rewrites files
-atomically, and has no dependencies.
+[![Lianes8 Certified](https://lianes8studio.com/certified/lianes8-certified-badge.svg)](https://lianes8studio.com/certified)
+
+Detect, normalize and count line endings in text, bytes, streams and files. Match git's
+explicit `text` newline rules, handle Unicode line boundaries, and rewrite files
+atomically without dependencies.
+
+The [GUIDE](https://github.com/JaviLianes8/eolnorm/blob/main/GUIDE.md) describes every
+function, the errors each one raises and the command line contract in detail; the
+[CHANGELOG](https://github.com/JaviLianes8/eolnorm/blob/main/CHANGELOG.md) lists what changed
+in each release.
 
 ## Install
 
@@ -45,9 +52,9 @@ print(normalize(b"a\rb\r\n", keep_lone_cr=True))
 
 `keep_lone_cr=True` leaves a CR that is not followed by LF alone. That is exactly what git
 does for a path with the `text` attribute: `normalize(data, "lf", keep_lone_cr=True)` is
-the blob `git add` stores under `text eol=lf`, and `normalize(blob, "crlf",
-keep_lone_cr=True)` is the file `git checkout` writes under `eol=crlf`. The test suite runs
-the installed git on hundreds of samples to prove it.
+the blob `git add` stores under `text eol=lf`. `normalize(blob, "crlf", keep_lone_cr=True)`
+matches `git checkout-index` under `text eol=crlf`. The suite compares both operations in
+fresh repos with those attributes and no additional filters or encodings.
 
 ### Unicode line boundaries
 
@@ -121,12 +128,12 @@ print(is_binary(b"\x89PNG\r\n\x1a\n\x00"))
 `normalize_file` and `scan_file` return a `FileReport` (`path`, `binary`, `encoding`, `bom`,
 `counts`, `detected`, `changed`; the counts describe the file before any change).
 
-- A UTF-8, UTF-16 or UTF-32 byte order mark selects the codec, and the same mark is written
-  back. Without a mark the bytes are handled undecoded (ASCII set) or as UTF-8 (Unicode
-  sets). `encoding=` names a codec instead, for example `"utf-16-le"` for a file without a
+- For text, a UTF-8, UTF-16 or UTF-32 byte order mark selects the codec and is kept.
+  Without a mark the ASCII set handles bytes as-is; the Unicode sets decode UTF-8.
+  `encoding=` names a codec instead, for example `"utf-16-le"` for a file without a
   mark. A named UTF codec still honours its own marks; generic `"utf-16"` and `"utf-32"`
-  without a mark are refused because the byte order is unknown. Any other codec (say
-  `"cp1252"`) decodes every byte as text, even bytes that look like a mark.
+  without a mark are refused. Other codecs ignore mark lookalikes and decode the bytes
+  if they pass the binary check.
 - Binary files are reported and never changed. `is_binary` uses git's text=auto
   statistics: a NUL byte, or fewer than 128 printable bytes per control byte, means binary.
   Git also treats a lone CR as binary; `is_binary` does not, so old Mac files can be fixed.
@@ -135,9 +142,9 @@ print(is_binary(b"\x89PNG\r\n\x1a\n\x00"))
 - The rewrite is atomic: the new bytes go to a temporary file in the same folder, are
   flushed to disk, get the original's permission bits, and replace the original in one
   rename. A symlink is followed and stays a symlink. A file whose bytes would not change
-  is not touched, and `dry_run=True` only reports. A read-only file is refused with
-  `PermissionError` on every system. Being a new file, the result does not keep hard links,
-  the owner and group, or Windows attributes and access lists of the original.
+  is not touched, and `dry_run=True` only reports. A rewrite needs permission to write
+  the original. The result is a new file; hard links, owner, group and Windows attributes
+  and access lists are not preserved.
 
 ### Command line
 
@@ -152,24 +159,39 @@ fixed notes.txt
 $ eolnorm --to crlf - < in.txt > out.txt
 ```
 
-Options: `--to {lf,crlf,cr}`, `--check` (with `--to`: write nothing, exit 1 if a file would
-change, handy in a pre-commit hook), `--keep-lone-cr`, `--breaks {ascii,unicode,splitlines}`
-and `--encoding`. `-` filters standard input to standard output with the same rules as for
-files (a byte order mark is kept, binary input passes through unchanged). Exit code 2 means bad
-usage or a file that could not be read or decoded; the other files are still processed.
+Options: `--to {lf,crlf,cr}`, `--breaks {ascii,unicode,splitlines}` and `--encoding`.
+Both `--check` and `--keep-lone-cr` require `--to`. A check writes nothing and exits 1 if
+a file would change. `-` filters standard input with the same rules as files. Exit 2 means
+bad usage or an input or output failure; the other paths are still processed.
 `python -m eolnorm` works too.
 
 ## Why
 
-The standard library resolves line endings only while decoding a file in universal newline
-mode. There is no helper to inspect, convert or count the endings of data already in
-memory, to do it on bytes without decoding, to match git's rules, or to fix a file in
-place safely. `eolify` is a compiled extension focused on fast conversion; `eolnorm` is pure
-Python and covers detection, counting, Unicode boundaries, streams and files.
+Python turns line endings into LF while it decodes text in universal newline mode
+(`open`, `io.TextIOWrapper`, `io.IncrementalNewlineDecoder`), and `str.splitlines` splits on
+a wider set, but nothing in the standard library counts endings, converts `bytes` without
+decoding them, applies git's rule for a lone CR, or rewrites a file in place without
+touching anything else. A `str.replace` chain in the wrong order turns a CRLF into two
+endings. `eolify` 0.1.7 is a Rust extension with LF and CRLF targets whose text and
+stream conversions serve as an oracle on the tested common inputs. `eolnorm` adds
+counts, a CR target, Unicode boundary sets, a git-style option for lone CRs and
+binary detection on file input. Its tests also use git, Unicode and CPython sources.
+
+## Development
+
+`python scripts/fetch_upstream.py` downloads the sources listed in
+`tests/upstream/MANIFEST.json` (the Unicode data and UAX #14, CPython documentation pages,
+git's `convert.c` and gitattributes documentation); they are not part of the repository and
+their tests skip without them. Set `EOLNORM_UPSTREAM` to fetch and read these files in a
+different directory. `pip install eolify==0.1.7` adds the reference implementation, or
+`EOLNORM_ORACLE_PYTHON` can name a separate Python with that version installed. The tests
+also use installed `git`. `scripts/check.ps1` runs format, lint, types and tests. Set
+`EOLNORM_E2E=1` to test an installed wheel; `EOLNORM_WHEEL` and `EOLNORM_SDIST` can point to
+existing archives. `EOLNORM_PREVIOUS_WHEEL` enables the upgrade test with PyPI 0.2.0.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/JaviLianes8/eolnorm/blob/main/LICENSE).
 
 ## Links
 
