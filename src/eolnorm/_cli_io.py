@@ -8,7 +8,10 @@ import errno
 import os
 import re
 import sys
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
+
+if TYPE_CHECKING:
+    from _typeshed import SupportsWrite
 
 # Each part of a message on standard error (a path, an argument, an error text) is cut
 # here, so a huge one is never echoed back whole. Report lines on standard output name
@@ -74,6 +77,9 @@ class Output:
             with contextlib.suppress(AttributeError, OSError, ValueError):
                 stream.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
 
+    def message(self, text: str, *, error: bool = False) -> None:
+        self._write("stderr" if error else "stdout", text)
+
     def line(self, text: str) -> None:
         self._write("stdout", text + "\n")
 
@@ -120,7 +126,21 @@ class Output:
 
 
 class Parser(argparse.ArgumentParser):
-    """An argument parser that never writes caller-supplied argument values in errors."""
+    """An argument parser that shares the tool's output and fixed diagnostics."""
+
+    def __init__(self, output: Output, *, prog: str, description: str) -> None:
+        self._output = output
+        super().__init__(prog=prog, description=description)
+
+    def _print_message(self, message: str | None, file: SupportsWrite[str] | None = None) -> None:
+        if not message:
+            return
+        if file is sys.stdout:
+            self._output.message(message)
+        elif file is sys.stderr or file is None:
+            self._output.message(message, error=True)
+        else:
+            super()._print_message(message, file)
 
     def _get_formatter(self) -> argparse.HelpFormatter:
         if sys.version_info >= (3, 14):
@@ -137,10 +157,12 @@ class Parser(argparse.ArgumentParser):
             "the following arguments are required: PATH",
             "argument --encoding: expected one argument",
         }
-        if message in fixed:
-            super().error(message)
         if message.startswith("argument --to:"):
-            super().error("argument --to: choose lf, crlf, cr")
-        if message.startswith("argument --breaks:"):
-            super().error("argument --breaks: choose ascii, unicode, splitlines")
-        super().error("invalid arguments; use --help")
+            message = "argument --to: choose lf, crlf, cr"
+        elif message.startswith("argument --breaks:"):
+            message = "argument --breaks: choose ascii, unicode, splitlines"
+        elif message not in fixed:
+            message = "invalid arguments; use --help"
+        self._output.message(self.format_usage(), error=True)
+        self._output.note(f"{self.prog}: error: {message}")
+        raise SystemExit(2)

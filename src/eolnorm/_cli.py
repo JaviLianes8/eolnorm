@@ -11,10 +11,11 @@ from ._content import check_encoding, decode, fix
 from ._files import FileReport, normalize_file, scan_file
 
 
-def _parser() -> Parser:
+def _parser(output: Output) -> Parser:
     from . import __version__
 
     parser = Parser(
+        output,
         prog="eolnorm",
         description="Report line endings, or convert them with --to. "
         "Use - to filter standard input to standard output.",
@@ -84,7 +85,7 @@ def _one(path: str, args: argparse.Namespace, out: Output) -> bool:
 
 
 def _run(argv: Sequence[str] | None, out: Output) -> int:
-    parser = _parser()
+    parser = _parser(out)
     args = parser.parse_args(argv)
     for flag, used in (("--check", args.check), ("--keep-lone-cr", args.keep_lone_cr)):
         if used and args.to is None:
@@ -118,7 +119,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     out = Output()
     try:
         code = _run(argv, out)
-    except SystemExit:  # help, version and usage errors, already written
-        out.finish(0)
+    except SystemExit as error:  # help, version and usage errors, already written
+        if out.finish(0) == 2 and error.code == 0:
+            raise SystemExit(2) from None
         raise
     return out.finish(code)

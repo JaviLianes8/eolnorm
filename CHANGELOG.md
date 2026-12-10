@@ -58,9 +58,9 @@ do the `eolnorm` command's options, output lines and exit codes.
   there is something to write (0.2.0 dropped the report and exited 0). A closed standard
   input gives exit 2 with a message instead of a traceback. Usage errors omit argument
   values. A filesystem error names its escaped path once, with the path and reason each
-  cut after 300 characters. Paths in reports are escaped, not cut. Help stays plain
-  without probing terminal color on a closed stream. `python -m eolnorm` only runs
-  the tool when executed.
+  cut after 300 characters. Paths in reports are escaped, not cut. Plain help, version
+  and usage messages follow the same stream rules as reports, without probing terminal
+  color. `python -m eolnorm` only runs the tool when executed.
 
 ## [0.2.0] - 2026-10-13
 

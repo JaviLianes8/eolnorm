@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import errno
+import io
+import sys
 from pathlib import Path
 from typing import cast
 
@@ -71,3 +74,43 @@ def test_cli_help_does_not_add_terminal_color(
     result = capsys.readouterr()
     assert caught.value.code == 0 and not result.err
     assert "--keep-lone-cr" in result.out and "\x1b" not in result.out
+
+
+@pytest.mark.parametrize("option", ["--help", "--version"])
+def test_info_on_a_closed_output_is_quiet(
+    option: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr(sys, "stdout", closed)
+    with pytest.raises(SystemExit) as caught:
+        main([option])
+    assert caught.value.code == 0
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("option", ["--help", "--version"])
+def test_another_info_write_failure_reports_exit_two(
+    option: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    class Failing(io.StringIO):
+        def write(self, text: str) -> int:
+            raise OSError(errno.EIO, "output lost")
+
+    monkeypatch.setattr(sys, "stdout", Failing())
+    with pytest.raises(SystemExit) as caught:
+        main([option])
+    assert caught.value.code == 2
+    assert capsys.readouterr().err == "eolnorm: cannot write standard output: output lost\n"
+
+
+def test_usage_when_standard_error_is_closed_keeps_status(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr(sys, "stderr", closed)
+    with pytest.raises(SystemExit) as caught:
+        main(["--to", _MARKER, "x"])
+    assert caught.value.code == 2
+    assert capsys.readouterr().out == ""
