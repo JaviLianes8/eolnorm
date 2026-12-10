@@ -60,3 +60,14 @@ def test_filesystem_errors_keep_the_standard_path(tmp_path: Path) -> None:
         scan_file(requested)
     assert caught.value.filename == str(requested)
     assert requested.name in str(caught.value)
+
+
+def test_cli_help_does_not_add_terminal_color(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("PYTHON_COLORS", "1")
+    with pytest.raises(SystemExit) as caught:
+        main(["--help"])
+    result = capsys.readouterr()
+    assert caught.value.code == 0 and not result.err
+    assert "--keep-lone-cr" in result.out and "\x1b" not in result.out

@@ -122,6 +122,12 @@ class Output:
 class Parser(argparse.ArgumentParser):
     """An argument parser that never writes caller-supplied argument values in errors."""
 
+    def _get_formatter(self) -> argparse.HelpFormatter:
+        if sys.version_info >= (3, 14):
+            # The default color probe calls isatty() before Output can handle a closed reader.
+            return argparse.HelpFormatter(self.prog, color=False)
+        return super()._get_formatter()
+
     def error(self, message: str) -> NoReturn:
         fixed = {
             "unknown text encoding",
